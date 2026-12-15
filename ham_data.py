@@ -358,6 +358,37 @@ def _compute_subsystem1(zp, params):
     return dict(eval1=eval1, evecs1=evecs1, n_theta1=n_theta1, hspace_1_charge=hspace_1_charge)
 
 
+def _coupled_hamiltonian_linear_operator(eval1, eval2, n_theta1, n_theta2, g):
+    """Return the exact coupled Hamiltonian as a matrix-free operator.
+
+    QuTiP 4 uses 32-bit sparse indices.  If both flux-biased subsystems retain
+    all 300 bare states, explicitly forming ``n_theta1 (x) n_theta2`` can exceed
+    that index range even though applying the Kronecker product is tractable.
+    The C-order reshape below matches QuTiP's tensor-product basis ordering.
+    """
+    eval1 = np.asarray(eval1)
+    eval2 = np.asarray(eval2)
+    n_theta1 = ssp.csr_matrix(n_theta1)
+    n_theta2 = ssp.csr_matrix(n_theta2)
+    shape = (len(eval1), len(eval2))
+    dtype = np.result_type(eval1.dtype, eval2.dtype,
+                           n_theta1.dtype, n_theta2.dtype,
+                           np.asarray(g).dtype, np.complex128)
+
+    def matvec(vector):
+        state = np.asarray(vector).reshape(shape)
+        result = eval1[:, None] * state + state * eval2[None, :]
+        # (A kron B) vec_C(X) = vec_C(A X B^T).
+        coupled = n_theta1.dot(state)
+        coupled = n_theta2.dot(coupled.T).T
+        return np.asarray(result + g * coupled, dtype=dtype).reshape(-1)
+
+    dimension = shape[0] * shape[1]
+    return ssp.linalg.LinearOperator(
+        (dimension, dimension), matvec=matvec, rmatvec=matvec, dtype=dtype
+    )
+
+
 def _compute_sweep_point(zp, g, subsystem1_data, params, summary_file):
     """
     Diagonalize the qubit-2 subsystem, build the full coupled Hamiltonian,
@@ -412,9 +443,24 @@ def _compute_sweep_point(zp, g, subsystem1_data, params, summary_file):
     n_theta2_qobj = qt.Qobj(n_theta2_trunc)
 
     # Full System Hamiltonian
-    H_tot = qt.tensor(H1, qt.qeye(len(hspace_2))) + qt.tensor(qt.qeye(len(hspace_1)), H2) + \
-             g * qt.tensor(n_theta1_qobj, n_theta2_qobj)
-    evals_tot, evecs_tot = ssp.linalg.eigsh(H_tot.data, k=params["truc_total"],  which='SA')
+    coupling_nnz = int(n_theta1_qobj.data.nnz) * int(n_theta2_qobj.data.nnz)
+    if coupling_nnz <= np.iinfo(np.int32).max:
+        H_tot = qt.tensor(H1, qt.qeye(len(hspace_2))) + qt.tensor(qt.qeye(len(hspace_1)), H2) + \
+                 g * qt.tensor(n_theta1_qobj, n_theta2_qobj)
+        hamiltonian = H_tot.data
+    else:
+        message = ("Using exact matrix-free coupled Hamiltonian: explicit "
+                   f"Kronecker product would contain {coupling_nnz:,} entries "
+                   "and overflow QuTiP's 32-bit sparse indices.")
+        print(message)
+        with open(summary_file, 'a') as f:
+            print(message, file=f)
+        hamiltonian = _coupled_hamiltonian_linear_operator(
+            eval1_trunc, eval2_trunc, n_theta1_trunc, n_theta2_trunc, g
+        )
+    evals_tot, evecs_tot = ssp.linalg.eigsh(
+        hamiltonian, k=params["truc_total"], which='SA'
+    )
     
     ######################################################################################
     sorted_idx = np.argsort(evals_tot)

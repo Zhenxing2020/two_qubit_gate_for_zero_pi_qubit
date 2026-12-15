@@ -39,6 +39,12 @@ def main() -> None:
                         help="multiply decay rates by this factor, so T1 = time / factor")
     parser.add_argument("--nonlogical-rate-scale", type=float, default=1.0,
                         help="multiply decay and dephasing rates of states outside {0,2}")
+    parser.add_argument("--nonlogical-decay-rate-scale", type=float,
+                        help="multiply only decay rates of states outside {0,2}; "
+                             "defaults to --nonlogical-rate-scale")
+    parser.add_argument("--nonlogical-dephasing-rate-scale", type=float,
+                        help="multiply only dephasing rates of states outside {0,2}; "
+                             "defaults to --nonlogical-rate-scale")
     parser.add_argument("--state2-t1-ms", type=float,
                         help="set the 2->1 lifetime to this value separately for each qubit")
     parser.add_argument("--t1-82-us", type=float,
@@ -70,6 +76,12 @@ def main() -> None:
             or args.nonlogical_rate_scale <= 0 or args.solver_tolerance <= 0
             or args.solver_nsteps <= 0 or args.states < 4):
         parser.error("time, T1 rate scale, max step, and state count must be positive")
+    if (args.nonlogical_decay_rate_scale is not None
+            and args.nonlogical_decay_rate_scale <= 0):
+        parser.error("nonlogical decay-rate scale must be positive")
+    if (args.nonlogical_dephasing_rate_scale is not None
+            and args.nonlogical_dephasing_rate_scale <= 0):
+        parser.error("nonlogical dephasing-rate scale must be positive")
     if args.state2_t1_ms is not None and args.state2_t1_ms <= 0:
         parser.error("state-2 T1 must be positive")
     if args.t1_82_us is not None and args.t1_82_us <= 0:
@@ -100,6 +112,14 @@ def main() -> None:
                        f"{'_state2_decay' if args.include_weak_state2_decay else ''}.csv")
     tphi_us = args.time_us
     t1_us = tphi_us / args.t1_rate_scale
+    nonlogical_decay_rate_scale = (
+        args.nonlogical_rate_scale if args.nonlogical_decay_rate_scale is None
+        else args.nonlogical_decay_rate_scale
+    )
+    nonlogical_dephasing_rate_scale = (
+        args.nonlogical_rate_scale if args.nonlogical_dephasing_rate_scale is None
+        else args.nonlogical_dephasing_rate_scale
+    )
 
     cfg = {
         "cz_run": True,
@@ -114,6 +134,8 @@ def main() -> None:
         "decay_enlarge": 1,
         "collapse_setup_workers": 1,
         "nonlogical_rate_scale": args.nonlogical_rate_scale,
+        "nonlogical_decay_rate_scale": nonlogical_decay_rate_scale,
+        "nonlogical_dephasing_rate_scale": nonlogical_dephasing_rate_scale,
         "extra_decay_pairs": [(1, 2), (2, 8)] if args.include_weak_state2_decay else [],
     }
     start = time.monotonic()
@@ -271,6 +293,8 @@ def main() -> None:
             "t1_rate_scale": (args.t1_rate_scale if args.state2_t1_ms is None
                               and args.t1_82_us is None else np.nan),
             "nonlogical_rate_scale": args.nonlogical_rate_scale,
+            "nonlogical_decay_rate_scale": nonlogical_decay_rate_scale,
+            "nonlogical_dephasing_rate_scale": nonlogical_dephasing_rate_scale,
             "t1_rate_scale_q0": tphi_us / t1_us_q0,
             "t1_rate_scale_q1": tphi_us / t1_us_q1,
             "target_state2_t1_ms": args.state2_t1_ms if args.state2_t1_ms is not None else np.nan,

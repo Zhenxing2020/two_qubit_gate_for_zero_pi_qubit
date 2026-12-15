@@ -1631,7 +1631,9 @@ def construct_c_ops_2q(dim_0, dim_1, n_theta0_trunc, n_theta1_trunc,
                         transition_a, transition_b, 
                         apply_decay=True, apply_dephase=True, decay_enlarge=1,
                         setup_workers=10, nonlogical_rate_scale=1,
-                        logical_positions_q0=(0, 2), logical_positions_q1=(0, 2)):
+                        logical_positions_q0=(0, 2), logical_positions_q1=(0, 2),
+                        nonlogical_decay_rate_scale=None,
+                        nonlogical_dephasing_rate_scale=None):
     """
     Constructs collapse operators for dissipation.
     """
@@ -1660,23 +1662,30 @@ def construct_c_ops_2q(dim_0, dim_1, n_theta0_trunc, n_theta1_trunc,
                                         (state_j, *arg_b_dephase) 
                                         for state_j in range(1,dim_1))
     
-    # Collapse-operator amplitudes scale as sqrt(rate).  For decay, classify
-    # by the upper (decaying) state; for dephasing, by the projected state.
-    rate_amplitude_scale = np.sqrt(nonlogical_rate_scale)
+    # Collapse-operator amplitudes scale as sqrt(rate).  Preserve the original
+    # combined control as the fallback while allowing decay and dephasing to be
+    # varied independently.  For decay, classify by the upper (decaying) state;
+    # for dephasing, classify by the projected state.
+    decay_rate_scale = (nonlogical_rate_scale if nonlogical_decay_rate_scale is None
+                        else nonlogical_decay_rate_scale)
+    dephasing_rate_scale = (nonlogical_rate_scale if nonlogical_dephasing_rate_scale is None
+                            else nonlogical_dephasing_rate_scale)
+    decay_amplitude_scale = np.sqrt(decay_rate_scale)
+    dephasing_amplitude_scale = np.sqrt(dephasing_rate_scale)
     jump_tphi_a = [
-        op if state_j in logical_positions_q0 else rate_amplitude_scale * op
+        op if state_j in logical_positions_q0 else dephasing_amplitude_scale * op
         for state_j, op in zip(range(1, dim_0), jump_tphi_a)
     ]
     jump_tphi_b = [
-        op if state_j in logical_positions_q1 else rate_amplitude_scale * op
+        op if state_j in logical_positions_q1 else dephasing_amplitude_scale * op
         for state_j, op in zip(range(1, dim_1), jump_tphi_b)
     ]
     jump_t1_a = [
-        op if transition[1] in logical_positions_q0 else rate_amplitude_scale * op
+        op if transition[1] in logical_positions_q0 else decay_amplitude_scale * op
         for transition, op in zip(transition_a, jump_t1_a)
     ]
     jump_t1_b = [
-        op if transition[1] in logical_positions_q1 else rate_amplitude_scale * op
+        op if transition[1] in logical_positions_q1 else decay_amplitude_scale * op
         for transition, op in zip(transition_b, jump_t1_b)
     ]
 

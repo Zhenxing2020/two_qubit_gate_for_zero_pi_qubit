@@ -341,13 +341,15 @@ def build_collapse_ops(cfg, data, eket_truc):
         Gamma_decay_q1,
         transition_a,
         transition_b,
-        cfg["apply_decay"],
-        cfg["apply_dephase"],
-        cfg["decay_enlarge"],
-        cfg.get("collapse_setup_workers", 10),
-        cfg.get("nonlogical_rate_scale", 1),
-        tuple(data["hspace_0"].index(state) for state in (0, 2)),
-        tuple(data["hspace_1"].index(state) for state in (0, 2)),
+        apply_decay=cfg["apply_decay"],
+        apply_dephase=cfg["apply_dephase"],
+        decay_enlarge=cfg["decay_enlarge"],
+        setup_workers=cfg.get("collapse_setup_workers", 10),
+        nonlogical_rate_scale=cfg.get("nonlogical_rate_scale", 1),
+        logical_positions_q0=tuple(data["hspace_0"].index(state) for state in (0, 2)),
+        logical_positions_q1=tuple(data["hspace_1"].index(state) for state in (0, 2)),
+        nonlogical_decay_rate_scale=cfg.get("nonlogical_decay_rate_scale"),
+        nonlogical_dephasing_rate_scale=cfg.get("nonlogical_dephasing_rate_scale"),
     )
     # print(f"len(c_op_list) = {len(c_op_list)}")
     return c_op_list
